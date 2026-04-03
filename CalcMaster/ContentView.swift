@@ -2,41 +2,71 @@ import SwiftUI
 
 struct ContentView: View {
     @EnvironmentObject var calculator: CalculatorEngine
-    
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+
+    private var isCompact: Bool {
+        verticalSizeClass == .compact || horizontalSizeClass == .compact
+    }
+
+    private var isIPad: Bool {
+        horizontalSizeClass == .regular && verticalSizeClass == .regular
+    }
+
     var body: some View {
-        ZStack {
-            // Background
-            Color.bg
-                .ignoresSafeArea()
-            
-            VStack(spacing: 0) {
-                // Top bar
-                topBar
-                
-                // Display area
-                displayArea
-                
-                // Toggle scientific mode
-                modeToggle
-                
-                // Calculator buttons
-                if calculator.isScientificMode {
-                    scientificKeyboard
-                }
-                
-                basicKeyboard
-                
-                Spacer(minLength: 0)
-                    .frame(height: 8)
+        GeometryReader { geometry in
+            if isIPad && geometry.size.width > 700 {
+                iPadLayout
+            } else {
+                iPhoneLayout
             }
-            .padding(.horizontal, 12)
         }
         .sheet(isPresented: $calculator.showHistory) {
             HistoryView()
                 .environmentObject(calculator)
         }
     }
-    
+
+    // MARK: - iPad Layout (Large screen)
+    private var iPadLayout: some View {
+        HStack(spacing: 0) {
+            if calculator.isScientificMode {
+                scientificKeyboard
+                    .frame(width: 280)
+                    .padding()
+            }
+
+            VStack(spacing: 0) {
+                topBar
+                displayArea
+                modeToggle
+                basicKeyboard
+                Spacer(minLength: 0)
+            }
+            .padding()
+        }
+        .background(Color.primary.opacity(0.0).ignoresSafeArea())
+    }
+
+    // MARK: - iPhone Layout (Compact screen)
+    private var iPhoneLayout: some View {
+        VStack(spacing: 0) {
+            topBar
+            displayArea
+            modeToggle
+
+            if calculator.isScientificMode {
+                scientificKeyboard
+            }
+
+            basicKeyboard
+
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .background(Color.primary.opacity(0.0).ignoresSafeArea())
+    }
+
     // MARK: - Top Bar
     private var topBar: some View {
         HStack {
@@ -46,15 +76,15 @@ struct ContentView: View {
                     .foregroundStyle(.secondary)
             }
             .buttonStyle(.plain)
-            
+
             Spacer()
-            
+
             Text("CalcMaster")
                 .font(.headline)
                 .foregroundStyle(.secondary)
-            
+
             Spacer()
-            
+
             Button(action: { calculator.degreesMode.toggle() }) {
                 Text(calculator.degreesMode ? "DEG" : "RAD")
                     .font(.caption.bold())
@@ -68,11 +98,10 @@ struct ContentView: View {
         .padding(.top, 8)
         .padding(.bottom, 4)
     }
-    
+
     // MARK: - Display Area
     private var displayArea: some View {
         VStack(alignment: .trailing, spacing: 6) {
-            // Expression
             ScrollView(.horizontal, showsIndicators: false) {
                 Text(calculator.expression)
                     .font(.system(.title3, design: .monospaced))
@@ -80,10 +109,9 @@ struct ContentView: View {
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
-            
-            // Main display
+
             Text(calculator.display)
-                .font(.system(size: displayFontSize, design: .rounded, weight: .light))
+                .font(.system(size: displayFontSize, weight: .light, design: .rounded))
                 .foregroundStyle(calculator.isError ? .red : .primary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.3)
@@ -94,14 +122,14 @@ struct ContentView: View {
         .padding(.vertical, 16)
         .padding(.horizontal, 8)
     }
-    
+
     private var displayFontSize: CGFloat {
         let count = calculator.display.count
         if count <= 9 { return 56 }
         if count <= 14 { return 42 }
         return 32
     }
-    
+
     // MARK: - Mode Toggle
     private var modeToggle: some View {
         HStack {
@@ -129,85 +157,78 @@ struct ContentView: View {
         }
         .padding(.bottom, 8)
     }
-    
+
     // MARK: - Basic Keyboard
     private var basicKeyboard: some View {
-        VStack(spacing: 10) {
-            // Row 1: AC, ±, %, ÷
-            HStack(spacing: 10) {
-                CalcButton("AC", type: .function) { calculator.clear() }
-                CalcButton("⌫", type: .function, icon: "delete.left") { calculator.backspace() }
-                CalcButton("%", type: .function) { calculator.inputScientific("%") }
-                CalcButton("÷", type: .operator) { calculator.inputOperator("÷") }
+        let spacing: CGFloat = isCompact ? 8 : 10
+        let buttonHeight: CGFloat = isCompact ? 52 : 64
+
+        return VStack(spacing: spacing) {
+            HStack(spacing: spacing) {
+                CalcButton(title: "AC", type: .function, minHeight: buttonHeight) { calculator.clear() }
+                CalcButton(title: "⌫", type: .function, icon: "delete.left", minHeight: buttonHeight) { calculator.backspace() }
+                CalcButton(title: "%", type: .function, minHeight: buttonHeight) { calculator.inputScientific("%") }
+                CalcButton(title: "÷", type: .operator, minHeight: buttonHeight) { calculator.inputOperator("÷") }
             }
-            
-            // Row 2: 7, 8, 9, ×
-            HStack(spacing: 10) {
-                CalcButton("7") { calculator.inputNumber("7") }
-                CalcButton("8") { calculator.inputNumber("8") }
-                CalcButton("9") { calculator.inputNumber("9") }
-                CalcButton("×", type: .operator) { calculator.inputOperator("×") }
+            HStack(spacing: spacing) {
+                CalcButton(title: "7", minHeight: buttonHeight) { calculator.inputNumber("7") }
+                CalcButton(title: "8", minHeight: buttonHeight) { calculator.inputNumber("8") }
+                CalcButton(title: "9", minHeight: buttonHeight) { calculator.inputNumber("9") }
+                CalcButton(title: "×", type: .operator, minHeight: buttonHeight) { calculator.inputOperator("×") }
             }
-            
-            // Row 3: 4, 5, 6, −
-            HStack(spacing: 10) {
-                CalcButton("4") { calculator.inputNumber("4") }
-                CalcButton("5") { calculator.inputNumber("5") }
-                CalcButton("6") { calculator.inputNumber("6") }
-                CalcButton("−", type: .operator) { calculator.inputOperator("-") }
+            HStack(spacing: spacing) {
+                CalcButton(title: "4", minHeight: buttonHeight) { calculator.inputNumber("4") }
+                CalcButton(title: "5", minHeight: buttonHeight) { calculator.inputNumber("5") }
+                CalcButton(title: "6", minHeight: buttonHeight) { calculator.inputNumber("6") }
+                CalcButton(title: "−", type: .operator, minHeight: buttonHeight) { calculator.inputOperator("-") }
             }
-            
-            // Row 4: 1, 2, 3, +
-            HStack(spacing: 10) {
-                CalcButton("1") { calculator.inputNumber("1") }
-                CalcButton("2") { calculator.inputNumber("2") }
-                CalcButton("3") { calculator.inputNumber("3") }
-                CalcButton("+", type: .operator) { calculator.inputOperator("+") }
+            HStack(spacing: spacing) {
+                CalcButton(title: "1", minHeight: buttonHeight) { calculator.inputNumber("1") }
+                CalcButton(title: "2", minHeight: buttonHeight) { calculator.inputNumber("2") }
+                CalcButton(title: "3", minHeight: buttonHeight) { calculator.inputNumber("3") }
+                CalcButton(title: "+", type: .operator, minHeight: buttonHeight) { calculator.inputOperator("+") }
             }
-            
-            // Row 5: 0, ., =
-            HStack(spacing: 10) {
-                CalcButton("0") { calculator.inputNumber("0") }
-                CalcButton(".") { calculator.inputNumber(".") }
-                CalcButton("=", type: .equals) { calculator.calculate() }
+            HStack(spacing: spacing) {
+                CalcButton(title: "0", minHeight: buttonHeight) { calculator.inputNumber("0") }
+                CalcButton(title: ".", minHeight: buttonHeight) { calculator.inputNumber(".") }
+                CalcButton(title: "=", type: .equals, minHeight: buttonHeight) { calculator.calculate() }
             }
         }
     }
-    
+
     // MARK: - Scientific Keyboard
     private var scientificKeyboard: some View {
-        VStack(spacing: 8) {
-            // Row 1
-            HStack(spacing: 8) {
-                SciButton("xʸ") { calculator.inputScientific("xʸ") }
-                SciButton("√") { calculator.inputScientific("√") }
-                SciButton("x²") { calculator.inputScientific("x²") }
-                SciButton("x³") { calculator.inputScientific("x³") }
-                SciButton("1/x") { calculator.inputScientific("1/x") }
+        let spacing: CGFloat = 8
+        let buttonHeight: CGFloat = isCompact ? 36 : 42
+
+        return VStack(spacing: spacing) {
+            HStack(spacing: spacing) {
+                SciButton(title: "xʸ", minHeight: buttonHeight) { calculator.inputScientific("xʸ") }
+                SciButton(title: "√", minHeight: buttonHeight) { calculator.inputScientific("√") }
+                SciButton(title: "x²", minHeight: buttonHeight) { calculator.inputScientific("x²") }
+                SciButton(title: "x³", minHeight: buttonHeight) { calculator.inputScientific("x³") }
+                SciButton(title: "1/x", minHeight: buttonHeight) { calculator.inputScientific("1/x") }
             }
-            // Row 2
-            HStack(spacing: 8) {
-                SciButton("sin") { calculator.inputScientific("sin") }
-                SciButton("cos") { calculator.inputScientific("cos") }
-                SciButton("tan") { calculator.inputScientific("tan") }
-                SciButton("log") { calculator.inputScientific("log") }
-                SciButton("ln") { calculator.inputScientific("ln") }
+            HStack(spacing: spacing) {
+                SciButton(title: "sin", minHeight: buttonHeight) { calculator.inputScientific("sin") }
+                SciButton(title: "cos", minHeight: buttonHeight) { calculator.inputScientific("cos") }
+                SciButton(title: "tan", minHeight: buttonHeight) { calculator.inputScientific("tan") }
+                SciButton(title: "log", minHeight: buttonHeight) { calculator.inputScientific("log") }
+                SciButton(title: "ln", minHeight: buttonHeight) { calculator.inputScientific("ln") }
             }
-            // Row 3
-            HStack(spacing: 8) {
-                SciButton("π") { calculator.inputScientific("π") }
-                SciButton("e") { calculator.inputScientific("e") }
-                SciButton("!") { calculator.inputScientific("!") }
-                SciButton("|x|") { calculator.inputScientific("|x|") }
-                SciButton("10ˣ") { calculator.inputScientific("10ˣ") }
+            HStack(spacing: spacing) {
+                SciButton(title: "π", minHeight: buttonHeight) { calculator.inputScientific("π") }
+                SciButton(title: "e", minHeight: buttonHeight) { calculator.inputScientific("e") }
+                SciButton(title: "!", minHeight: buttonHeight) { calculator.inputScientific("!") }
+                SciButton(title: "|x|", minHeight: buttonHeight) { calculator.inputScientific("|x|") }
+                SciButton(title: "10ˣ", minHeight: buttonHeight) { calculator.inputScientific("10ˣ") }
             }
-            // Row 4
-            HStack(spacing: 8) {
-                SciButton("eˣ") { calculator.inputScientific("eˣ") }
-                SciButton("asin") { calculator.inputScientific("asin") }
-                SciButton("acos") { calculator.inputScientific("acos") }
-                SciButton("atan") { calculator.inputScientific("atan") }
-                SciButton("rand") { calculator.inputScientific("rand") }
+            HStack(spacing: spacing) {
+                SciButton(title: "eˣ", minHeight: buttonHeight) { calculator.inputScientific("eˣ") }
+                SciButton(title: "asin", minHeight: buttonHeight) { calculator.inputScientific("asin") }
+                SciButton(title: "acos", minHeight: buttonHeight) { calculator.inputScientific("acos") }
+                SciButton(title: "atan", minHeight: buttonHeight) { calculator.inputScientific("atan") }
+                SciButton(title: "rand", minHeight: buttonHeight) { calculator.inputScientific("rand") }
             }
         }
         .padding(.bottom, 4)
@@ -219,8 +240,9 @@ struct CalcButton: View {
     let title: String
     var type: ButtonType = .number
     var icon: String? = nil
+    var minHeight: CGFloat = 64
     let action: () -> Void
-    
+
     var body: some View {
         Button(action: action) {
             Group {
@@ -233,7 +255,7 @@ struct CalcButton: View {
                 }
             }
             .foregroundStyle(type.foregroundColor)
-            .frame(maxWidth: .infinity, minHeight: 64)
+            .frame(maxWidth: .infinity, minHeight: minHeight)
             .background(
                 RoundedRectangle(cornerRadius: 16)
                     .fill(type.backgroundColor)
@@ -248,17 +270,19 @@ struct CalcButton: View {
 // MARK: - SciButton
 struct SciButton: View {
     let title: String
+    var minHeight: CGFloat = 42
     let action: () -> Void
-    
+
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(.callout, design: .monospaced, weight: .medium))
+                .font(.system(.callout, design: .monospaced))
+                .fontWeight(.medium)
                 .foregroundStyle(.primary)
-                .frame(maxWidth: .infinity, minHeight: 38)
+                .frame(maxWidth: .infinity, minHeight: minHeight)
                 .background(
                     RoundedRectangle(cornerRadius: 10)
-                        .fill(Color(.systemGray5))
+                        .fill(Color.secondary.opacity(0.2))
                         .shadow(color: .black.opacity(0.05), radius: 1, y: 1)
                 )
         }
@@ -269,10 +293,10 @@ struct SciButton: View {
 // MARK: - ButtonType
 enum ButtonType {
     case number
-    case operator
+    case `operator`
     case function
     case equals
-    
+
     var foregroundColor: Color {
         switch self {
         case .number: return .primary
@@ -281,25 +305,18 @@ enum ButtonType {
         case .equals: return .white
         }
     }
-    
+
     var backgroundColor: Color {
         switch self {
-        case .number: return Color(.systemGray5)
+        case .number: return Color.secondary.opacity(0.2)
         case .operator: return .orange
-        case .function: return Color(.systemGray4)
-        case .equals: return Color.orange
+        case .function: return Color.secondary.opacity(0.3)
+        case .equals: return .orange
         }
     }
 }
 
-// MARK: - Color Extension
-extension Color {
-    static let bg = Color(nsColor: .systemBackground)
-}
-
-// MARK: - Preview
 #Preview {
     ContentView()
         .environmentObject(CalculatorEngine())
-        .frame(width: 400, height: 700)
 }

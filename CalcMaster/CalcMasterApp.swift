@@ -1,9 +1,9 @@
 import SwiftUI
 
 @main
-struct CalcMasterApp: App {
+struct CalculatorApp: App {
     @StateObject private var calculator = CalculatorEngine()
-    
+
     var body: some Scene {
         WindowGroup {
             ContentView()

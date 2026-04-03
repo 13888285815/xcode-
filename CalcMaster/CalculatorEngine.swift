@@ -1,6 +1,5 @@
 import Foundation
 
-// MARK: - Calculator Engine
 class CalculatorEngine: ObservableObject {
     @Published var display = "0"
     @Published var expression = ""
@@ -8,13 +7,12 @@ class CalculatorEngine: ObservableObject {
     @Published var showHistory = false
     @Published var isScientificMode = false
     @Published var isError = false
-    @Published var degreesMode = true // true = degrees, false = radians
-    
+    @Published var degreesMode = true
+
     private var currentInput = ""
     private var lastResult: Double?
     private var justCalculated = false
-    
-    // MARK: - Number Input
+
     func inputNumber(_ number: String) {
         if justCalculated {
             currentInput = ""
@@ -28,14 +26,12 @@ class CalculatorEngine: ObservableObject {
             currentInput += number
         }
         display = currentInput
-        isScientificMode ? (expression = display) : ()
     }
-    
-    // MARK: - Basic Operations
+
     func inputOperator(_ op: String) {
         justCalculated = false
         currentInput = ""
-        
+
         let displayOp: String
         switch op {
         case "+": displayOp = " + "
@@ -44,30 +40,29 @@ class CalculatorEngine: ObservableObject {
         case "÷": displayOp = " ÷ "
         default: displayOp = " \(op) "
         }
-        
+
         expression += display + displayOp
         display = "0"
     }
-    
-    // MARK: - Scientific Functions
-    func inputScientific(_ func: String) {
+
+    func inputScientific(_ funcName: String) {
         justCalculated = false
-        
+
         guard let value = Double(display) else { return }
         var result: Double = 0
         var expr = ""
         let angleValue = degreesMode ? value * .pi / 180.0 : value
-        
-        switch `func` {
+
+        switch funcName {
         case "sin":
             result = sin(angleValue)
-            expr = "sin(\(formatNumber(value))°)"
+            expr = "sin(\(formatNumber(value)))"
         case "cos":
             result = cos(angleValue)
-            expr = "cos(\(formatNumber(value))°)"
+            expr = "cos(\(formatNumber(value)))"
         case "tan":
             result = tan(angleValue)
-            expr = "tan(\(formatNumber(value))°)"
+            expr = "tan(\(formatNumber(value)))"
         case "asin":
             let val = asin(value)
             result = degreesMode ? val * 180 / .pi : val
@@ -110,20 +105,17 @@ class CalculatorEngine: ObservableObject {
                 currentInput = "-" + currentInput
             }
             display = currentInput
-            if isScientificMode { expression = display }
             return
         case "%":
             result = value / 100.0
             expr = "(\(formatNumber(value)))%"
         case "π":
             currentInput = String(format: "%.10f", Double.pi)
-            display = "π"
-            expression = display
+            display = "3.1415926536"
             return
         case "e":
             currentInput = String(format: "%.10f", M_E)
-            display = "e"
-            expression = display
+            display = "2.7182818285"
             return
         case "!":
             result = factorial(Int(value))
@@ -143,7 +135,7 @@ class CalculatorEngine: ObservableObject {
         default:
             return
         }
-        
+
         let formattedResult = formatResult(result)
         expression = expr + " ="
         addHistory(expression: expr, result: formattedResult)
@@ -152,26 +144,22 @@ class CalculatorEngine: ObservableObject {
         lastResult = result
         justCalculated = true
     }
-    
-    // MARK: - Calculate
+
     func calculate() {
         let fullExpression = expression + display
         guard !fullExpression.isEmpty else { return }
-        
-        // Replace display operators with computable ones
+
         var expr = fullExpression
             .replacingOccurrences(of: " ÷ ", with: "/")
             .replacingOccurrences(of: " × ", with: "*")
             .replacingOccurrences(of: " − ", with: "-")
             .replacingOccurrences(of: " + ", with: "+")
             .replacingOccurrences(of: " ^ ", with: "**")
-        
-        // Handle constants
+
         expr = expr.replacingOccurrences(of: "π", with: String(Double.pi))
-        expr = expr.replacingOccurrences(of: "e", with: String(M_E))
-        
+
         let result = evaluateExpression(expr)
-        
+
         if let result = result, result.isFinite {
             let formatted = formatResult(result)
             addHistory(expression: fullExpression, result: formatted)
@@ -187,47 +175,29 @@ class CalculatorEngine: ObservableObject {
             justCalculated = true
         }
     }
-    
-    // MARK: - Expression Evaluator (using NSExpression)
+
     private func evaluateExpression(_ expr: String) -> Double? {
-        // Use NSExpression for safe evaluation
-        guard let nsExpr = NSExpression(format: expr.replacingOccurrences(of: "**", with: "**")) else {
-            return nil
-        }
-        
-        // Replace ** with pow function for NSExpression compatibility
-        var mutableExpr = expr
-        if mutableExpr.contains("**") {
-            // Simple power evaluation
-            return evaluateWithPower(mutableExpr)
-        }
-        
-        // Check for unsupported characters in NSExpression
-        let allowedChars = CharacterSet(charactersIn: "0123456789.+-*/() ")
-        if mutableExpr.unicodeScalars.allSatisfy({ allowedChars.contains($0) }) {
-            if let result = nsExpr.expressionValue(with: nil, context: nil) as? Double {
-                return result
+        if expr.contains("**") {
+            let parts = expr.components(separatedBy: "**")
+            if parts.count == 2, let base = Double(parts[0].trimmingCharacters(in: .whitespaces)),
+               let exp = Double(parts[1].trimmingCharacters(in: .whitespaces)) {
+                return pow(base, exp)
             }
         }
-        
-        return evaluateWithPower(mutableExpr)
-    }
-    
-    private func evaluateWithPower(_ expr: String) -> Double? {
-        // Handle ** operator
-        let parts = expr.components(separatedBy: "**")
-        if parts.count == 2, let base = Double(parts[0].trimmingCharacters(in: .whitespaces)),
-           let exp = Double(parts[1].trimmingCharacters(in: .whitespaces)) {
-            return pow(base, exp)
+
+        let allowedChars = CharacterSet(charactersIn: "0123456789.+-*/() ")
+        guard expr.unicodeScalars.allSatisfy({ allowedChars.contains($0) }) else {
+            return nil
         }
-        
-        // Fallback: try NSExpression without **
-        let cleanExpr = expr.replacingOccurrences(of: "**", with: "")
-        guard let nsExpr = NSExpression(format: cleanExpr) else { return nil }
-        return nsExpr.expressionValue(with: nil, context: nil) as? Double
+
+        do {
+            let nsExpr = try NSExpression(format: expr)
+            return nsExpr.expressionValue(with: nil, context: nil) as? Double
+        } catch {
+            return nil
+        }
     }
-    
-    // MARK: - Clear & Backspace
+
     func clear() {
         display = "0"
         expression = ""
@@ -236,22 +206,15 @@ class CalculatorEngine: ObservableObject {
         justCalculated = false
         isError = false
     }
-    
-    func clearEntry() {
-        display = "0"
-        currentInput = ""
-    }
-    
+
     func backspace() {
         if justCalculated { return }
         if !currentInput.isEmpty {
             currentInput.removeLast()
             display = currentInput.isEmpty ? "0" : currentInput
         }
-        if isScientificMode { expression = display }
     }
-    
-    // MARK: - History
+
     private func addHistory(expression: String, result: String) {
         let entry = HistoryEntry(
             expression: expression,
@@ -261,19 +224,18 @@ class CalculatorEngine: ObservableObject {
         history.insert(entry, at: 0)
         if history.count > 50 { history.removeLast() }
     }
-    
+
     func clearHistory() {
         history.removeAll()
     }
-    
+
     func useHistoryResult(_ result: String) {
         display = result
         currentInput = result
         showHistory = false
         justCalculated = true
     }
-    
-    // MARK: - Helpers
+
     private func factorial(_ n: Int) -> Double {
         if n < 0 { return 0 }
         if n <= 1 { return 1 }
@@ -281,36 +243,28 @@ class CalculatorEngine: ObservableObject {
         for i in 2...n { result *= Double(i) }
         return result
     }
-    
+
     private func formatNumber(_ value: Double) -> String {
         if value.truncatingRemainder(dividingBy: 1) == 0 {
             return String(Int(value))
         }
         return String(value)
     }
-    
+
     func formatResult(_ value: Double) -> String {
-        if value == Double.pi { return "π" }
-        if value == M_E { return "e" }
-        
         if value.truncatingRemainder(dividingBy: 1) == 0 && abs(value) < 1e15 {
             return String(format: "%.0f", value)
         }
-        
         if abs(value) >= 1e15 || (abs(value) < 1e-6 && value != 0) {
             return String(format: "%.6e", value)
         }
-        
-        // Remove trailing zeros
         let formatted = String(format: "%.10f", value)
         return formatted.trimmingCharacters(in: CharacterSet(charactersIn: "0"))
             .trimmingCharacters(in: CharacterSet(charactersIn: "."))
     }
 }
 
-// MARK: - History Entry
-struct HistoryEntry: Identifiable, Codable {
-    let id = UUID()
+struct HistoryEntry {
     let expression: String
     let result: String
     let timestamp: Date
